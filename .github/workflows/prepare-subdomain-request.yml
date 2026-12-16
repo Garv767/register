@@ -1,0 +1,156 @@
+# Prepare an is-a.dev subdomain request on a review branch IN THIS FORK.
+#
+# What it does:
+#   - Runs tools/is-a-dev/generate-request.mjs to create the correctly-formatted
+#     domains/*.json files for <project>.garv.is-a.dev and <project>.garv767.is-a.dev.
+#   - Commits them to a fresh branch `request/<project>` in THIS fork.
+#   - Writes the ready-to-paste PR body to the run summary.
+#
+# What it deliberately does NOT do:
+#   - It does NOT open a pull request to is-a-dev/register (or anywhere).
+#   - It does NOT push to main.
+#
+# Why: is-a-dev/register does not accept automated / AI-generated PRs (see
+# tools/is-a-dev/README.md). This workflow only *prepares* a branch for you to
+# review; you confirm the site is live and open the PR yourself.
+#
+# Triggers:
+#   - workflow_dispatch: run it by hand from the Actions tab.
+#   - repository_dispatch (event type "deploy-subdomain-request"): a deploy webhook
+#     relay can fire this so a review branch is ready after each deploy. It still
+#     only prepares the branch — a human opens the PR. See the README for the relay.
+
+name: Prepare subdomain request
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Subdomain label (-> <project>.garv.is-a.dev)"
+        required: true
+      host:
+        description: "Deployment host"
+        required: true
+        type: choice
+        options:
+          - vercel
+          - netlify
+      netlify_site:
+        description: "Netlify site name (the '<name>.netlify.app' host). Netlify only."
+        required: false
+      vercel_verify:
+        description: "Vercel domain-verification token (optional, Vercel only)"
+        required: false
+      preview:
+        description: "Website preview URL for the PR body (optional)"
+        required: false
+      purpose:
+        description: "Website purpose line for the PR body (optional)"
+        required: false
+  repository_dispatch:
+    types:
+      - deploy-subdomain-request
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Resolve inputs
+        id: in
+        env:
+          # workflow_dispatch inputs
+          WD_PROJECT: ${{ github.event.inputs.project }}
+          WD_HOST: ${{ github.event.inputs.host }}
+          WD_NETLIFY: ${{ github.event.inputs.netlify_site }}
+          WD_VERIFY: ${{ github.event.inputs.vercel_verify }}
+          WD_PREVIEW: ${{ github.event.inputs.preview }}
+          WD_PURPOSE: ${{ github.event.inputs.purpose }}
+          # repository_dispatch client_payload
+          RD_PROJECT: ${{ github.event.client_payload.project }}
+          RD_HOST: ${{ github.event.client_payload.host }}
+          RD_NETLIFY: ${{ github.event.client_payload.netlify_site }}
+          RD_VERIFY: ${{ github.event.client_payload.vercel_verify }}
+          RD_PREVIEW: ${{ github.event.client_payload.preview }}
+          RD_PURPOSE: ${{ github.event.client_payload.purpose }}
+        run: |
+          echo "project=${WD_PROJECT:-$RD_PROJECT}" >> "$GITHUB_OUTPUT"
+          echo "host=${WD_HOST:-$RD_HOST}" >> "$GITHUB_OUTPUT"
+          echo "netlify=${WD_NETLIFY:-$RD_NETLIFY}" >> "$GITHUB_OUTPUT"
+          echo "verify=${WD_VERIFY:-$RD_VERIFY}" >> "$GITHUB_OUTPUT"
+          echo "preview=${WD_PREVIEW:-$RD_PREVIEW}" >> "$GITHUB_OUTPUT"
+          echo "purpose=${WD_PURPOSE:-$RD_PURPOSE}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate request files
+        id: gen
+        env:
+          PROJECT: ${{ steps.in.outputs.project }}
+          HOST: ${{ steps.in.outputs.host }}
+          NETLIFY: ${{ steps.in.outputs.netlify }}
+          VERIFY: ${{ steps.in.outputs.verify }}
+          PREVIEW: ${{ steps.in.outputs.preview }}
+          PURPOSE: ${{ steps.in.outputs.purpose }}
+        run: |
+          if [ -z "$PROJECT" ] || [ -z "$HOST" ]; then
+            echo "::error::'project' and 'host' are required."
+            exit 1
+          fi
+          args=(--project "$PROJECT" --host "$HOST")
+          [ -n "$NETLIFY" ] && args+=(--netlify-site "$NETLIFY")
+          [ -n "$VERIFY" ]  && args+=(--vercel-verify "$VERIFY")
+          [ -n "$PREVIEW" ] && args+=(--preview "$PREVIEW")
+          [ -n "$PURPOSE" ] && args+=(--purpose "$PURPOSE")
+          node tools/is-a-dev/generate-request.mjs "${args[@]}"
+
+      - name: Commit to review branch
+        id: push
+        env:
+          PROJECT: ${{ steps.in.outputs.project }}
+        run: |
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          branch="request/${PROJECT}"
+          git checkout -b "$branch"
+          git add domains/
+          if git diff --cached --quiet; then
+            echo "::error::No domain files were generated."
+            exit 1
+          fi
+          git commit -m "Request ${PROJECT} subdomains"
+          git push --force-with-lease origin "$branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          PROJECT: ${{ steps.in.outputs.project }}
+          BRANCH: ${{ steps.push.outputs.branch }}
+        run: |
+          {
+            echo "## Subdomain request prepared"
+            echo ""
+            echo "Branch \`${BRANCH}\` has been created in this fork with the request files."
+            echo ""
+            echo "### Next steps (do these yourself)"
+            echo "1. Confirm each website is actually live and complete."
+            echo "2. Open **one** PR from \`${BRANCH}\` to \`is-a-dev/register:main\`."
+            echo "3. Paste the PR body below and fill the template honestly."
+            echo ""
+            echo "<details><summary>PR body</summary>"
+            echo ""
+            echo '```markdown'
+            cat "tools/is-a-dev/pr-body.${PROJECT}.md"
+            echo '```'
+            echo ""
+            echo "</details>"
+            echo ""
+            echo "> is-a-dev/register does not accept automated/AI PRs. This workflow only"
+            echo "> prepares the branch; **you** review and submit. See tools/is-a-dev/README.md."
+          } >> "$GITHUB_STEP_SUMMARY"
