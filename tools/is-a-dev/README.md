@@ -66,7 +66,8 @@ and prints the filled PR body (also saved to
 | `--parents a,b` | Parent subdomains you own. Default `garv,garv767`. |
 | `--owner <login>` | `owner.username`. Default `Garv767` (must match the parent's owner and the PR author). |
 | `--email <email>` | `owner.email`. Default `garvrahut@gmail.com`. |
-| `--vercel-verify <token>` | Vercel only. Writes `_vercel.*.json` TXT verification files with the token from the Vercel dashboard. |
+| `--cname <host>` | Override the CNAME target, e.g. the project-specific host Vercel shows during verification (`xxxx.vercel-dns-0NN.com`). |
+| `--vercel-verify <spec>` | Vercel only. Writes `_vercel.*.json` TXT files. Single token for all parents, or per-parent pairs: `garv=abc,garv767=def` (Vercel gives a different token per domain). |
 | `--preview <url>` | Website preview URL for the PR body. Defaults to the deployment URL. |
 | `--purpose <text>` | Website-purpose line for the PR body. |
 | `--dry-run` | Print, write nothing. |
@@ -87,8 +88,16 @@ domains/_vercel.my-app.garv.json   -> TXT "vc-domain-verify=my-app.garv.is-a.dev
 domains/_vercel.my-app.garv767.json -> TXT "vc-domain-verify=my-app.garv767.is-a.dev,<token>"
 ```
 
-Include those files in the same PR. Netlify does not need a verification record
-for a CNAME subdomain.
+Vercel gives a **different token per domain**, so pass them per-parent:
+`--vercel-verify "garv=<token1>,garv767=<token2>"`.
+
+If Vercel says the domain is *"linked to another Vercel account"*, it will show a
+**project-specific CNAME** like `xxxx.vercel-dns-0NN.com` instead of the generic
+`cname.vercel-dns.com`. Use that exact value via `--cname xxxx.vercel-dns-0NN.com`
+— it routes to the right account/project; the generic target may not.
+
+Include the `_vercel.*.json` files in the same PR. Netlify does not need a
+verification record for a CNAME subdomain.
 
 ---
 
