@@ -23,9 +23,14 @@
 //                            Default: "garv,garv767".
 //   --owner <github-login>   GitHub username for owner.username. Default: Garv767.
 //   --email <email>          owner.email. Default: garvrahut@gmail.com.
-//   --vercel-verify <token>  If Vercel asks for domain verification, pass the token
+//   --cname <host>           Override the CNAME target (e.g. the project-specific
+//                            host Vercel shows during verification,
+//                            "xxxx.vercel-dns-0NN.com"). Omit to use the default.
+//   --vercel-verify <spec>   If Vercel asks for domain verification, pass the token
 //                            from the Vercel dashboard. Writes _vercel.*.json files
-//                            with "vc-domain-verify=<fqdn>,<token>". Omit to skip.
+//                            with "vc-domain-verify=<fqdn>,<token>". Accepts a single
+//                            token for all parents, OR per-parent pairs:
+//                            "garv=abc123,garv767=def456". Omit to skip.
 //   --preview <url>          Website preview URL for the PR body. Defaults to the
 //                            deployment URL (https://<site>).
 //   --purpose <text>         Website purpose line for the PR body.
@@ -107,12 +112,41 @@ if (fs.existsSync(reservedPath)) {
 }
 
 // --- Determine CNAME target ---
+function normalizeCname(v) {
+    return String(v)
+        .trim()
+        .toLowerCase()
+        .replace(/^https?:\/\//, "")
+        .replace(/\/.*$/, "")
+        .replace(/\.$/, ""); // strip trailing dot
+}
+
 let cname;
-if (host === "vercel") {
+if (args.cname) {
+    // Explicit target, e.g. the project-specific host Vercel shows during
+    // domain verification (xxxx.vercel-dns-0NN.com).
+    cname = normalizeCname(args.cname);
+} else if (host === "vercel") {
     cname = "cname.vercel-dns.com";
 } else {
-    const site = String(args["netlify-site"] || `${project}.netlify.app`).trim().toLowerCase();
+    const site = normalizeCname(args["netlify-site"] || `${project}.netlify.app`);
     cname = site.endsWith(".netlify.app") ? site : `${site}.netlify.app`;
+}
+
+// --- Parse Vercel verification tokens (optional) ---
+// --vercel-verify accepts either a single token (same for all parents) or
+// comma-separated "parent=token" pairs, e.g. "garv=abc,garv767=def".
+const verifyTokens = {};
+if (args["vercel-verify"] && args["vercel-verify"] !== true) {
+    const raw = String(args["vercel-verify"]).trim();
+    if (raw.includes("=")) {
+        for (const pair of raw.split(",")) {
+            const [k, v] = pair.split("=").map((s) => s.trim());
+            if (k && v) verifyTokens[k.toLowerCase()] = v;
+        }
+    } else {
+        for (const p of parents) verifyTokens[p] = raw;
+    }
 }
 
 const deploymentUrl = host === "vercel" ? `https://${project}.vercel.app` : `https://${cname}`;
@@ -134,13 +168,12 @@ for (const parent of parents) {
         },
     });
 
-    if (host === "vercel" && args["vercel-verify"]) {
-        const token = String(args["vercel-verify"]).trim();
+    if (host === "vercel" && verifyTokens[parent]) {
         files.push({
             name: `_vercel.${fqdnLabel}.json`,
             data: {
                 owner: { username: owner, email },
-                records: { TXT: `vc-domain-verify=${fqdnLabel}.is-a.dev,${token}` },
+                records: { TXT: `vc-domain-verify=${fqdnLabel}.is-a.dev,${verifyTokens[parent]}` },
             },
         });
     }
