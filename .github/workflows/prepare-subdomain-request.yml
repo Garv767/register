@@ -38,6 +38,9 @@ on:
       netlify_site:
         description: "Netlify site name (the '<name>.netlify.app' host). Netlify only."
         required: false
+      cname:
+        description: "Custom CNAME target (e.g. xxxx.vercel-dns-0NN.com, optional)"
+        required: false
       vercel_verify:
         description: "Vercel domain-verification token (optional, Vercel only)"
         required: false
@@ -71,6 +74,7 @@ jobs:
           WD_PROJECT: ${{ github.event.inputs.project }}
           WD_HOST: ${{ github.event.inputs.host }}
           WD_NETLIFY: ${{ github.event.inputs.netlify_site }}
+          WD_CNAME: ${{ github.event.inputs.cname }}
           WD_VERIFY: ${{ github.event.inputs.vercel_verify }}
           WD_PREVIEW: ${{ github.event.inputs.preview }}
           WD_PURPOSE: ${{ github.event.inputs.purpose }}
@@ -78,6 +82,7 @@ jobs:
           RD_PROJECT: ${{ github.event.client_payload.project }}
           RD_HOST: ${{ github.event.client_payload.host }}
           RD_NETLIFY: ${{ github.event.client_payload.netlify_site }}
+          RD_CNAME: ${{ github.event.client_payload.cname }}
           RD_VERIFY: ${{ github.event.client_payload.vercel_verify }}
           RD_PREVIEW: ${{ github.event.client_payload.preview }}
           RD_PURPOSE: ${{ github.event.client_payload.purpose }}
@@ -85,6 +90,7 @@ jobs:
           echo "project=${WD_PROJECT:-$RD_PROJECT}" >> "$GITHUB_OUTPUT"
           echo "host=${WD_HOST:-$RD_HOST}" >> "$GITHUB_OUTPUT"
           echo "netlify=${WD_NETLIFY:-$RD_NETLIFY}" >> "$GITHUB_OUTPUT"
+          echo "cname=${WD_CNAME:-$RD_CNAME}" >> "$GITHUB_OUTPUT"
           echo "verify=${WD_VERIFY:-$RD_VERIFY}" >> "$GITHUB_OUTPUT"
           echo "preview=${WD_PREVIEW:-$RD_PREVIEW}" >> "$GITHUB_OUTPUT"
           echo "purpose=${WD_PURPOSE:-$RD_PURPOSE}" >> "$GITHUB_OUTPUT"
@@ -95,6 +101,7 @@ jobs:
           PROJECT: ${{ steps.in.outputs.project }}
           HOST: ${{ steps.in.outputs.host }}
           NETLIFY: ${{ steps.in.outputs.netlify }}
+          CNAME: ${{ steps.in.outputs.cname }}
           VERIFY: ${{ steps.in.outputs.verify }}
           PREVIEW: ${{ steps.in.outputs.preview }}
           PURPOSE: ${{ steps.in.outputs.purpose }}
@@ -105,6 +112,7 @@ jobs:
           fi
           args=(--project "$PROJECT" --host "$HOST")
           [ -n "$NETLIFY" ] && args+=(--netlify-site "$NETLIFY")
+          [ -n "$CNAME" ]   && args+=(--cname "$CNAME")
           [ -n "$VERIFY" ]  && args+=(--vercel-verify "$VERIFY")
           [ -n "$PREVIEW" ] && args+=(--preview "$PREVIEW")
           [ -n "$PURPOSE" ] && args+=(--purpose "$PURPOSE")
@@ -118,7 +126,7 @@ jobs:
           git config user.name "${{ github.actor }}"
           git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
           branch="request/${PROJECT}"
-          git checkout -b "$branch"
+          git checkout -B "$branch"
           git add domains/
           if git diff --cached --quiet; then
             echo "::error::No domain files were generated."
