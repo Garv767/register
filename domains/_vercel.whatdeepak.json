@@ -1,8 +1,8 @@
 {
-    "owner": {
-        "username": "whatDeepak"
-    },
-    "records": {
-        "TXT": "vc-domain-verify=whatdeepak.is-a.dev,28713d168f60b02e706b"
-    }
+  "owner": {
+    "username": "whatDeepak"
+  },
+  "records": {
+    "TXT": "vc-domain-verify=whatdeepak.is-a.dev,ce2aca311ca300105faf"
+  }
 }
